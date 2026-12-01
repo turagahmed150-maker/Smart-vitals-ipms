@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from . import config, db, rules
 from .classifier import Classifier
+from .explain import explain, usual_values
 from .security import new_token, same_secret, token_hash, verify_password
 from .vitals import CORE_VITALS, MIN_CORE_VITALS, POSSIBLE, UNITS, VITALS, Reading
 
@@ -201,7 +202,10 @@ def create_app(db_path: Path = config.DB_PATH, model_path: Path = config.MODEL_P
             return ("Critical" if over else "Incomplete"), None, reasons + [note]
         model_status = app.state.classifier.predict(vitals, patient["risk_level"], patient["diabetic"])
         if model_status != "Normal":
-            reasons.insert(0, {"source": "model", "status": model_status})
+            # Extra feature: say which vitals pushed the model to this answer (app/explain.py)
+            why = explain(app.state.classifier, vitals, patient["risk_level"], patient["diabetic"], model_status,
+                          usual_values(conn, patient["patient_id"]))
+            reasons[:0] = [{"source": "model", "status": model_status}, *why]
         return ("Critical" if over else model_status), model_status, reasons
 
     # ----- reading the data (logged-in users only) -----------------------------------------

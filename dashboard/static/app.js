@@ -45,10 +45,12 @@ async function api(path, options = {}) {
 function reasonText(r) {
   const v = LABEL[r.vital];
   if (r.source === "threshold")
-    return `${v.label} ${fmt(r.value, v.digits)} ${v.unit} is ${r.side} this patient's limit of ${fmt(r.limit, v.digits)}`;
-  if (r.source === "model") return `Model classified the reading as ${r.status}`;
-  if (r.source === "explain")
-    return `${v.label} ${fmt(r.value, v.digits)} ${v.unit} (usual ${r.usual}) pushed the model towards ${r.toward}`;
+    return `Limit: ${v.label} ${fmt(r.value, v.digits)} ${v.unit} is ${r.side} ${fmt(r.limit, v.digits)}`;
+  if (r.source === "model") return `Model: ${r.status}`;
+  if (r.source === "explain")   // what-if: the model's score with this one vital back at the patient's usual value
+    return `${v.label} ${fmt(r.value, v.digits)} ${v.unit} (usual ${fmt(r.usual, v.digits)}): score ${r.score.toFixed(2)} → ${r.score_without.toFixed(2)} if usual`;
+  if (r.source === "explain_combined")
+    return `No single vital explains it: a combination (score ${r.score.toFixed(2)})`;
   if (r.source === "incomplete")
     return `Only ${r.present} of ${r.expected} vital signs arrived, so the model was not used`;
   return JSON.stringify(r);
@@ -125,15 +127,23 @@ async function renderInbox() {
   if (state.alertCount !== null && open.length > state.alertCount) {
     const newest = open[0];
     $("banner").hidden = false;
-    $("banner").textContent = `◆ New Critical alert: ${newest.patient_id} at ${time(newest.measured_at)}. ${newest.reasons.slice(0, 2).map(reasonText).join("; ")}`;
+    $("banner").textContent = `◆ New Critical alert: ${newest.patient_id} at ${time(newest.measured_at)}. ${sortedReasons(newest).slice(0, 3).map(reasonText).join(" · ")}`;
   }
   state.alertCount = open.length;
   // The inbox shows open alerts only; acknowledged ones stay in each patient's own alert history.
-  $("alertlist").innerHTML = open.slice(0, 30).map(alertCard).join("") || `<li class="muted">No open alerts.</li>`;
+  $("alertlist").innerHTML = open.slice(0, 30).map(a => alertCard(a, true)).join("") || `<li class="muted">No open alerts.</li>`;
   bindAlertButtons($("alertlist"));
 }
 
-function alertCard(a) {
+// Order reasons for a busy clinician: clinician-set limits first, then the model's top reasons.
+function sortedReasons(a) {
+  const rank = { threshold: 0, model: 1, explain: 2, explain_combined: 2, incomplete: 3 };
+  return [...a.reasons].sort((x, y) => (rank[x.source] ?? 4) - (rank[y.source] ?? 4));
+}
+
+function alertCard(a, short = false) {
+  const reasons = sortedReasons(a), shown = short ? reasons.slice(0, 3) : reasons;
+  const more = reasons.length - shown.length;
   const vitals = VITALS.filter(v => a.vitals[v.key] !== null && a.vitals[v.key] !== undefined)
     .map(v => `${v.label} ${fmt(a.vitals[v.key], v.digits)}`).join(" · ");
   return `<li class="alert ${a.acknowledged_at ? "acked" : ""}">
@@ -141,7 +151,8 @@ function alertCard(a) {
       <span class="small muted">${dateTime(a.measured_at)}</span></div>
     ${a.late ? `<span class="flag">Arrived late (measured ${dateTime(a.measured_at)}, received ${time(a.created_at)})</span>` : ""}
     <div class="vitals">${esc(vitals)}</div>
-    <ul class="reasons">${a.reasons.map(r => `<li>${esc(reasonText(r))}</li>`).join("")}</ul>
+    <ul class="reasons">${shown.map(r => `<li>${esc(reasonText(r))}</li>`).join("")}
+      ${more > 0 ? `<li class="muted">+${more} more: open the patient</li>` : ""}</ul>
     ${a.acknowledged_at ? `<span class="small muted">Acknowledged by ${esc(a.acknowledged_by)} at ${time(a.acknowledged_at)}</span>`
       : state.me.role === "clinician" ? `<div><button class="btn small" type="button" data-ack="${a.alert_id}">Acknowledge</button></div>` : ""}
   </li>`;
@@ -199,7 +210,8 @@ async function renderDetail(id, fresh) {
         <div class="tablewrap">${readingsTable(readings.slice(-25).reverse(), vitals)}</div></details>
     </div>
     <div class="card"><h2>Alerts for this patient</h2>
-      <ol class="inboxlist" id="patientalerts">${alerts.map(alertCard).join("") || `<li class="muted">No alerts.</li>`}</ol></div>
+      <p class="muted small">"Score → if usual": the model's score for its answer, and what it becomes when that one vital is put back to this patient's usual value. A big drop means that vital drove the alert.</p>
+      <ol class="inboxlist" id="patientalerts">${alerts.map(a => alertCard(a)).join("") || `<li class="muted">No alerts.</li>`}</ol></div>
     <div class="card" id="thresholdcard">${thresholdForm(vitals, limitOf, clinician)}</div>`;
 
   if (editing && !fresh) {   // do not wipe a form the clinician is typing in

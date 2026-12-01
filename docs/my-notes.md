@@ -39,3 +39,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - Notebook 02 trains a second model type, gradient boosting (trees built one after another, each correcting the previous one), and tests it against the random forest and the baseline on exactly the same 12 unseen patients as notebook 01.
 - It reports accuracy, precision, recall, F1 and a confusion matrix for each model, plus the count of missed Critical readings and false Critical alarms, and saves the table to `docs/results/model_comparison.md` and the matrices to `docs/results/confusion_matrices.png`.
 - Because one split of 12 patients can be lucky, it also runs 5-fold cross-validation by patient (each patient is tested once) to show how much the scores move, and measures how long each model takes per reading and how big its file is, which matters for an edge-or-cloud decision; the conclusions are mine to write in the notebook's "Your answer" box.
+
+## Phase 6: extra feature, every alert explains itself (app/explain.py)
+
+- When the model says Warning or Critical, the API runs a "what-if" test: it puts each vital back, one at a time, to this patient's usual value (the median of their own recent Normal readings) and asks the model again.
+- If the model's score for its answer drops by at least 0.10, that vital is listed as a reason, biggest drop first, e.g. "SpO2 89.3 % (usual 96.8): score 0.96 → 0.61 if usual"; the clinician's own limits are listed first because they are rules the clinician chose.
+- This helps a clinician trust or challenge an alert quickly; its limits are that it tests one vital at a time (so two vitals that only matter together may both look small, shown as "a combination") and it explains what the model did, not what is clinically true. During testing it showed the model barely reacts to high glucose, which the threshold rule still catches.
