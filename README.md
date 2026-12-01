@@ -27,11 +27,20 @@ Simulated or open, and how the labels were made: [`data/DATA_CARD.md`](data/DATA
 Details and the confusion matrix: [`docs/results/`](docs/results/).
 
 ## How to run it
-```bash
+Windows PowerShell, from the project folder:
+```powershell
+.venv\Scripts\activate
 pip install -r requirements.txt
-pytest
-# add: how to start the simulator, the API and the dashboard (e.g. docker compose up)
+pytest                       # 59 passed
+python -m app.seed           # once: 3 synthetic clinicians, 20 synthetic patients; logins go to secrets\demo-logins.txt
 ```
+Then start the three services, each in its own terminal (or run `.\start-demo.ps1` to open all three):
+```powershell
+python -m app                # 1. API (cloud): http://127.0.0.1:8000/docs
+python -m dashboard          # 2. Dashboard: http://127.0.0.1:8080
+python -m simulator          # 3. Sensor feed (edge): 20 patients, 40 rounds, one every 5 s
+```
+Start again from an empty database with `python -m app.seed --reset`. Architecture: [`docs/architecture.md`](docs/architecture.md). Test evidence: [`docs/test-evidence.md`](docs/test-evidence.md). Data protection: [`docs/data-protection.md`](docs/data-protection.md).
 
 ## Assumptions and limitations
 See [`docs/assumptions.md`](docs/assumptions.md). What the prototype cannot do, and who it could fail.

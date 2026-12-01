@@ -45,3 +45,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - When the model says Warning or Critical, the API runs a "what-if" test: it puts each vital back, one at a time, to this patient's usual value (the median of their own recent Normal readings) and asks the model again.
 - If the model's score for its answer drops by at least 0.10, that vital is listed as a reason, biggest drop first, e.g. "SpO2 89.3 % (usual 96.8): score 0.96 → 0.61 if usual"; the clinician's own limits are listed first because they are rules the clinician chose.
 - This helps a clinician trust or challenge an alert quickly; its limits are that it tests one vital at a time (so two vitals that only matter together may both look small, shown as "a combination") and it explains what the model did, not what is clinically true. During testing it showed the model barely reacts to high glucose, which the threshold rule still catches.
+
+## Phase 7: test evidence and data protection (docs/test-evidence.md, docs/data-protection.md)
+
+- `docs/test-evidence.md` lists 50 test cases covering R1 to R11 and the extra feature: what each tests, what should happen, whether it is an automatic test (pytest, 59 passing) or a manual run on the real services, and the result.
+- It also records three bugs that testing found and how they were fixed, and lists 15 screenshots to take for the report.
+- `docs/data-protection.md` records the UK GDPR choices built into the code (synthetic pseudonyms only, minimal data, hashed passwords, access control, audit log, git-ignored database and secrets) and the gaps that would have to be fixed before real use (no HTTPS, no encryption at rest, no retention rule).
