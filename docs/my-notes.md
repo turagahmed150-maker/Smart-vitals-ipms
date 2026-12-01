@@ -15,3 +15,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - The API is a FastAPI web service (`python -m app`). It receives each sensor reading, checks it, runs my saved random forest on it, and stores the result in an SQLite database in `data/private/` so every patient has a history of readings and alerts (R3, R6).
 - When the model says Critical, the API saves an alert addressed to that patient's clinician, with the patient ID, a copy of the vitals and two timestamps: when it was measured and when it arrived (R4).
 - Bad data is handled on purpose: impossible values are rejected, a repeated reading ID is ignored so a network retry cannot cause a second alert, a reading with fewer than 3 of 5 vitals is stored as "Incomplete" instead of guessing, and a late reading is still classified but flagged as late (R9).
+
+## Phase 2: the simulator (simulator/)
+
+- The simulator (`python -m simulator`) pretends to be a wearable for each of the 20 patients: every round it makes one reading per patient using the same formulas as the training data, and posts it to the API over HTTP (R2).
+- It adds faults on purpose so R9 can be tested: a sensor dropping out, a device coming off the wrist, impossible glitch values, the same message sent twice, and readings that arrive 15 minutes late; one patient (P011) slowly gets worse so a trend shows on the charts.
+- If the API is down it retries with exponential backoff (waits that double: 0.5 s, 1 s, 2 s...) and keeps failed readings in an outbox to send later, so readings are not lost; this is safe because each reading has a unique ID and the API ignores repeats.

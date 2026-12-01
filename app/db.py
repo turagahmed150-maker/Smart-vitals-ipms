@@ -87,8 +87,10 @@ def init(path: Path) -> None:
 
 
 def connect(path: Path) -> sqlite3.Connection:
-    """One connection per request: simple and safe when requests run in parallel."""
-    conn = sqlite3.connect(path, timeout=10)
+    """One connection per request: simple and safe when requests run in parallel.
+    FastAPI may open and use it on different worker threads, but only one at a time, so the
+    same-thread check is switched off."""
+    conn = sqlite3.connect(path, timeout=10, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
