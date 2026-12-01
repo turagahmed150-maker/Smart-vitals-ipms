@@ -20,3 +20,17 @@ def default_thresholds(diabetic: bool) -> dict:
     if diabetic:
         out["glucose"] = GLUCOSE_DEFAULT
     return out
+
+
+def breaches(vitals: dict, limits: dict) -> list[dict]:
+    """Which measured vitals are outside this patient's limits? A missing vital never breaches."""
+    found = []
+    for vital, (low, high) in limits.items():
+        value = vitals.get(vital)
+        if value is None:
+            continue
+        if low is not None and value < low:
+            found.append({"vital": vital, "value": value, "limit": low, "side": "below"})
+        elif high is not None and value > high:
+            found.append({"vital": vital, "value": value, "limit": high, "side": "above"})
+    return found

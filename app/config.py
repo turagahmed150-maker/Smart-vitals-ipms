@@ -28,7 +28,9 @@ MODEL_INFO_PATH = MODEL_PATH.with_suffix(".json")
 SECRETS_DIR = ROOT / "secrets"
 
 SESSION_HOURS = 8                  # a login lasts one clinical shift
-LATE_AFTER_SECONDS = 10 * 60       # a reading measured more than 10 minutes before it arrives is "late"
+# A reading that arrives more than a minute after it was measured is "late": the clinician should know
+# it is not live. (An assumption for a continuous monitor; set SMARTVITALS_LATE_SECONDS to change it.)
+LATE_AFTER_SECONDS = int(os.environ.get("SMARTVITALS_LATE_SECONDS", 60))
 FUTURE_TOLERANCE_SECONDS = 60      # allow small clock differences between device and server
 
 

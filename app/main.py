@@ -14,10 +14,10 @@ from typing import Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from . import config, db
+from . import config, db, rules
 from .classifier import Classifier
 from .security import new_token, same_secret, token_hash, verify_password
-from .vitals import CORE_VITALS, MIN_CORE_VITALS, VITALS, Reading
+from .vitals import CORE_VITALS, MIN_CORE_VITALS, POSSIBLE, UNITS, VITALS, Reading
 
 RISK_NAMES = {1: "Low", 2: "Medium", 3: "High"}
 MAX_FAILED_LOGINS = 5           # then the account is locked for 15 minutes
@@ -156,7 +156,7 @@ def create_app(db_path: Path = config.DB_PATH, model_path: Path = config.MODEL_P
         if not patient["diabetic"]:
             vitals["glucose"] = None             # glucose is only monitored for patients with diabetes
         late = (received - reading.measured_at).total_seconds() > config.LATE_AFTER_SECONDS
-        status, model_status, reasons = classify(patient, vitals)
+        status, model_status, reasons = classify(conn, patient, vitals)
 
         try:
             conn.execute(
@@ -180,15 +180,29 @@ def create_app(db_path: Path = config.DB_PATH, model_path: Path = config.MODEL_P
         return {"reading_id": reading.reading_id, "duplicate": False, "status": status,
                 "model_status": model_status, "late": late, "alert_id": alert_id, "reasons": reasons}
 
-    def classify(patient, vitals: dict) -> tuple[str, Optional[str], list]:
-        """Decide the status of one reading. Returns (status, what the model said, reasons)."""
+    def limits_for(conn, patient_id: str) -> dict:
+        rows = conn.execute("SELECT vital, low, high FROM thresholds WHERE patient_id = ?", (patient_id,))
+        return {r["vital"]: (r["low"], r["high"]) for r in rows}
+
+    def classify(conn, patient, vitals: dict) -> tuple[str, Optional[str], list]:
+        """Decide the status of one reading. Returns (status, what the model said, reasons).
+
+        Two checks, and the more serious one wins:
+        1. the ML model (R3), when enough vitals arrived to judge fairly;
+        2. the clinician's own limits for this patient (R10): a measured value past a limit is Critical.
+        """
         present = [v for v in CORE_VITALS if vitals[v] is not None and not math.isnan(vitals[v])]
+        over = rules.breaches(vitals, limits_for(conn, patient["patient_id"]))
+        reasons = [{"source": "threshold", **b} for b in over]
         if len(present) < MIN_CORE_VITALS:
-            # R9: too little data to judge. Guessing could raise a false alert or hide a real one,
-            # so the reading is stored as Incomplete and shown on the dashboard instead.
-            return "Incomplete", None, [f"only {len(present)} of {len(CORE_VITALS)} vital signs arrived"]
+            # R9: too little data for the model. Guessing could raise a false alert or hide a real one,
+            # so the model is skipped. A vital that DID arrive and crosses a limit still alerts (no missed alert).
+            note = {"source": "incomplete", "present": len(present), "expected": len(CORE_VITALS)}
+            return ("Critical" if over else "Incomplete"), None, reasons + [note]
         model_status = app.state.classifier.predict(vitals, patient["risk_level"], patient["diabetic"])
-        return model_status, model_status, []
+        if model_status != "Normal":
+            reasons.insert(0, {"source": "model", "status": model_status})
+        return ("Critical" if over else model_status), model_status, reasons
 
     # ----- reading the data (logged-in users only) -----------------------------------------
     @app.get("/patients")
@@ -230,6 +244,41 @@ def create_app(db_path: Path = config.DB_PATH, model_path: Path = config.MODEL_P
         rows = conn.execute("SELECT * FROM alerts WHERE patient_id = ? ORDER BY created_at DESC, alert_id DESC",
                             (patient_id,)).fetchall()
         return [alert_json(r) for r in rows]
+
+    # ----- per-patient alert thresholds (R10) -----------------------------------------------
+    @app.get("/patients/{patient_id}/thresholds")
+    def get_thresholds(patient_id: str, user=Depends(current_user), conn=Depends(get_conn)):
+        patient_for(conn, user, patient_id)
+        rows = conn.execute("SELECT * FROM thresholds WHERE patient_id = ? ORDER BY rowid", (patient_id,))
+        return [{"vital": r["vital"], "low": r["low"], "high": r["high"], "unit": UNITS[r["vital"]],
+                 "updated_by": r["updated_by"], "updated_at": r["updated_at"]} for r in rows]
+
+    class Limit(BaseModel):
+        low: Optional[float] = None
+        high: Optional[float] = None
+
+    @app.put("/patients/{patient_id}/thresholds")
+    def set_thresholds(patient_id: str, body: dict[str, Limit], user=Depends(current_user), conn=Depends(get_conn)):
+        """Only the patient's own clinician may change limits; every change is audited."""
+        if user["role"] != "clinician":
+            raise HTTPException(403, "only the assigned clinician can change thresholds")
+        patient = patient_for(conn, user, patient_id)
+        allowed = rules.default_thresholds(bool(patient["diabetic"]))
+        for vital, limit in body.items():
+            if vital not in allowed:
+                raise HTTPException(422, f"no threshold for '{vital}' on this patient")
+            lo, hi = POSSIBLE[vital]
+            for value in (limit.low, limit.high):
+                if value is not None and not (lo <= value <= hi):
+                    raise HTTPException(422, f"{vital}: {value} is outside the possible range {lo} to {hi}")
+            if limit.low is not None and limit.high is not None and limit.low >= limit.high:
+                raise HTTPException(422, f"{vital}: the lower limit must be below the upper limit")
+        for vital, limit in body.items():
+            conn.execute("UPDATE thresholds SET low = ?, high = ?, updated_by = ?, updated_at = ? "
+                         "WHERE patient_id = ? AND vital = ?",
+                         (limit.low, limit.high, user["username"], iso(now()), patient_id, vital))
+            audit(conn, user["username"], f"SET threshold {vital} {limit.low}-{limit.high}", patient_id)
+        return get_thresholds(patient_id, user, conn)
 
     @app.get("/alerts")
     def my_alerts(open_only: bool = False, user=Depends(current_user), conn=Depends(get_conn)):

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Vitals</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">♥</span>
+      <div>
+        <h1>Smart Vitals</h1>
+        <p class="sub">MedLink remote monitoring pilot · synthetic data only</p>
+      </div>
+    </div>
+    <div id="userbox" class="userbox" hidden>
+      <span id="live" class="live" title="Refreshes every 5 seconds">● Live</span>
+      <span id="whoami"></span>
+      <button id="logout" class="btn ghost" type="button">Log out</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <main id="login" class="login" hidden>
+    <form id="loginform" class="card">
+      <h2>Log in</h2>
+      <p class="muted">Clinicians see only their own patients. Patients see only their own readings.</p>
+      <label>Username <input id="username" name="username" autocomplete="username" required></label>
+      <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Log in</button>
+      <p id="loginerror" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <main id="app" class="layout" hidden>
+    <nav class="patients card" aria-label="Patients">
+      <h2 id="patients-title">My patients</h2>
+      <ul id="patientlist"></ul>
+    </nav>
+
+    <section id="detail" class="detail" aria-live="polite">
+      <div class="card empty">Choose a patient to see their trends.</div>
+    </section>
+
+    <aside id="inbox" class="inbox card" aria-label="Alert inbox">
+      <h2>Alert inbox <span id="inboxcount" class="count"></span></h2>
+      <p class="muted small">Critical readings for your patients. Acknowledge once you have acted.</p>
+      <ol id="alertlist"></ol>
+    </aside>
+  </main>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+</body>
+</html>

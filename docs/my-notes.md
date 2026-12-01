@@ -21,3 +21,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - The simulator (`python -m simulator`) pretends to be a wearable for each of the 20 patients: every round it makes one reading per patient using the same formulas as the training data, and posts it to the API over HTTP (R2).
 - It adds faults on purpose so R9 can be tested: a sensor dropping out, a device coming off the wrist, impossible glitch values, the same message sent twice, and readings that arrive 15 minutes late; one patient (P011) slowly gets worse so a trend shows on the charts.
 - If the API is down it retries with exponential backoff (waits that double: 0.5 s, 1 s, 2 s...) and keeps failed readings in an outbox to send later, so readings are not lost; this is safe because each reading has a unique ID and the API ignores repeats.
+
+## Phase 3: login, access control, thresholds and the dashboard (app/, dashboard/)
+
+- The dashboard (`python -m dashboard`, then http://127.0.0.1:8080) is a separate small web server: after login it shows the clinician's own patients sorted by risk, one trend chart per vital sign with the alert limits drawn as dashed red lines, an alert inbox, and a table view of the readings (R8).
+- Access control lives in the API, so it cannot be skipped: passwords are stored only as salted PBKDF2 hashes, each request needs a login token, a clinician gets "403 Forbidden" for any patient not assigned to them, a patient can only open their own record, 5 wrong passwords lock the account for 15 minutes, and every view is written to an audit log (R5).
+- A clinician can change a patient's alert limits on the dashboard; from then on a reading past a limit raises a Critical alert even if the model said Normal, and a limit still fires when most other sensors dropped out, so a measured danger is never missed (R10, R9).

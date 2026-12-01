@@ -1,6 +1,6 @@
 """The IoT-style feed: one command streams readings for every registered patient to the API (R2).
 
-    python -m simulator                     # 30 rounds, one round every 2 seconds
+    python -m simulator                     # 40 rounds, one round every 5 seconds (about 3 minutes)
     python -m simulator --rounds 10 --interval 0.5 --no-faults
 
 Talks to the API only over HTTP. Needs the device key in .env (created by python -m app.seed).
@@ -18,6 +18,7 @@ from .sender import Sender
 from .sensors import FAULT_RATES, PatientSensors, add_faults
 
 ROOT = Path(__file__).resolve().parents[1]
+LATE_DELAY = timedelta(seconds=90)      # how long a "late" reading was held on the device
 
 
 def device_key() -> str:
@@ -49,6 +50,7 @@ def run(sender: Sender, rounds: int, interval: float, seed: int, faults: bool, d
             if body.get("alert_id"):
                 log(f"  ALERT  {body['reading_id'][:8]}  Critical reading -> alert #{body['alert_id']}")
 
+    started = datetime.now(timezone.utc)
     for n in range(rounds):
         for outcome, body in sender.flush_outbox():          # store and forward
             record(outcome, body)
@@ -57,8 +59,13 @@ def run(sender: Sender, rounds: int, interval: float, seed: int, faults: bool, d
                 s.decline = max(0.0, (n - rounds / 2) / (rounds / 2)) * 1.4
             when = datetime.now(timezone.utc)
             reading, problems = add_faults(s.read(when), rng, rates)
-            if "late" in problems:                              # measured 15 minutes ago, held on the device
-                reading["measured_at"] = (when - timedelta(minutes=15)).isoformat(timespec="seconds")
+            if "late" in problems:
+                # Measured 90 seconds ago and held on the device while offline. Only once the stream has
+                # run that long, so a late reading never pretends to come from before the stream started.
+                if when - started >= LATE_DELAY:
+                    reading["measured_at"] = (when - LATE_DELAY).isoformat(timespec="seconds")
+                else:
+                    problems.remove("late")
             outcome, body = sender.send(reading)
             record(outcome, body)
             totals.update(f"fault:{p}" for p in problems)
@@ -77,8 +84,8 @@ def run(sender: Sender, rounds: int, interval: float, seed: int, faults: bool, d
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Smart Vitals simulated sensor feed")
     p.add_argument("--api", default=os.environ.get("SMARTVITALS_API", "http://127.0.0.1:8000"))
-    p.add_argument("--rounds", type=int, default=30)
-    p.add_argument("--interval", type=float, default=2.0, help="seconds between rounds")
+    p.add_argument("--rounds", type=int, default=40)
+    p.add_argument("--interval", type=float, default=5.0, help="seconds between rounds")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--no-faults", action="store_true", help="turn off dropouts, glitches, duplicates and late readings")
     p.add_argument("--decline", default="P011", help="patient who slowly deteriorates ('' for none)")

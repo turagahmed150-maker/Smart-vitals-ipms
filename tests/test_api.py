@@ -65,7 +65,7 @@ def test_one_missing_vital_still_classified(system):               # R9: sensor 
 
 def test_mostly_missing_reading_is_incomplete_not_alerted(system): # R9: no false alert
     client, _ = system
-    r = send(client, reading(heart_rate=150)).json()
+    r = send(client, reading(heart_rate=88)).json()                # one vital, inside the limits
     assert r["status"] == "Incomplete" and r["alert_id"] is None
 
 
