@@ -277,7 +277,10 @@ def create_app(db_path: Path = config.DB_PATH, model_path: Path = config.MODEL_P
                     raise HTTPException(422, f"{vital}: {value} is outside the possible range {lo} to {hi}")
             if limit.low is not None and limit.high is not None and limit.low >= limit.high:
                 raise HTTPException(422, f"{vital}: the lower limit must be below the upper limit")
+        current = limits_for(conn, patient_id)
         for vital, limit in body.items():
+            if current.get(vital) == (limit.low, limit.high):
+                continue                      # unchanged: no update and no audit entry
             conn.execute("UPDATE thresholds SET low = ?, high = ?, updated_by = ?, updated_at = ? "
                          "WHERE patient_id = ? AND vital = ?",
                          (limit.low, limit.high, user["username"], iso(now()), patient_id, vital))

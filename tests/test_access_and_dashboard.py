@@ -90,6 +90,19 @@ def test_clinician_sets_threshold_and_it_raises_an_alert(system):
     assert any(x["source"] == "threshold" and x["vital"] == "spo2" for x in after["reasons"])
 
 
+def test_unchanged_threshold_is_not_rewritten_or_audited(system):
+    import sqlite3
+    client, logins = system
+    headers = login(client, logins, "clin_a")
+    r = client.put("/patients/P001/thresholds", json={"spo2": {"low": 94, "high": None},
+                                                       "heart_rate": {"low": 40, "high": 130}}, headers=headers)
+    rows = {t["vital"]: t for t in r.json()}
+    assert rows["spo2"]["updated_by"] == "clin_a" and rows["heart_rate"]["updated_by"] == "default"
+    conn = sqlite3.connect(client.app.state.db_path)
+    audited = [a for (a,) in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'SET threshold%'")]
+    assert audited == ["SET threshold spo2 94.0-None"]
+
+
 @pytest.mark.parametrize("body", [{"spo2": {"low": 99, "high": 90}}, {"spo2": {"low": 10}}, {"weight": {"low": 1}},
                                   {"glucose": {"low": 60}}])   # P001 is not diabetic
 def test_bad_thresholds_rejected(system, body):

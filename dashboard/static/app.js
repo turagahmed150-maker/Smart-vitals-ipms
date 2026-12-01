@@ -237,8 +237,8 @@ function thresholdForm(vitals, limitOf, clinician) {
     const l = limitOf[v.key] || {};
     const who = l.updated_by && l.updated_by !== "default" ? `changed by ${esc(l.updated_by)} ${l.updated_at ? dateTime(l.updated_at) : ""}` : "default";
     return `<div class="trow"><label for="lo-${v.key}">${v.label} (${v.unit})</label>
-      <input id="lo-${v.key}" name="${v.key}.low" type="number" step="any" value="${l.low ?? ""}" placeholder="none" aria-label="${v.label} lower limit" ${clinician ? "" : "disabled"}>
-      <input name="${v.key}.high" type="number" step="any" value="${l.high ?? ""}" placeholder="none" aria-label="${v.label} upper limit" ${clinician ? "" : "disabled"}>
+      <input id="lo-${v.key}" name="${v.key}.low" type="number" step="any" value="${l.low ?? ""}" data-orig="${l.low ?? ""}" placeholder="none" aria-label="${v.label} lower limit" ${clinician ? "" : "disabled"}>
+      <input name="${v.key}.high" type="number" step="any" value="${l.high ?? ""}" data-orig="${l.high ?? ""}" placeholder="none" aria-label="${v.label} upper limit" ${clinician ? "" : "disabled"}>
       <span class="who">${who}</span></div>`;
   }).join("");
   return `<h2>Alert thresholds</h2>
@@ -252,13 +252,17 @@ function thresholdForm(vitals, limitOf, clinician) {
 
 async function saveThresholds(event) {
   event.preventDefault();
-  const form = new FormData(event.target), body = {};
-  for (const [name, value] of form.entries()) {
-    const [vital, side] = name.split(".");
+  // Send only the vitals whose limits were changed, so the audit log records real changes only.
+  const inputs = [...event.target.querySelectorAll("input[name]")], body = {};
+  const changed = new Set(inputs.filter(i => i.value !== i.dataset.orig).map(i => i.name.split(".")[0]));
+  for (const i of inputs) {
+    const [vital, side] = i.name.split(".");
+    if (!changed.has(vital)) continue;
     body[vital] = body[vital] || {};
-    body[vital][side] = value === "" ? null : Number(value);
+    body[vital][side] = i.value === "" ? null : Number(i.value);
   }
   const msg = $("thresholdmsg");
+  if (!changed.size) { msg.textContent = "No changes to save"; msg.className = "small muted"; return; }
   try {
     await api(`patients/${state.selected}/thresholds`, { method: "PUT", body: JSON.stringify(body) });
     document.activeElement.blur();
@@ -321,10 +325,16 @@ function lineChart(v, readings, limit) {
     el("text", { x: W - M.right + 3, y: y(val) + 3, class: "limit-label" }, svg).textContent = fmt(val, v.digits);
   }
 
-  let d = "", pen = false;                             // the line breaks where a reading is missing
+  // The line breaks where a reading is missing, and where no readings arrived for a while
+  // (more than 5 times the usual spacing, and at least a minute), so a pause is never drawn as data.
+  const steps = pts.slice(1).map((p, i) => p.t - pts[i].t).filter(s => s > 0).sort((a, b) => a - b);
+  const usualStep = steps.length ? steps[Math.floor(steps.length / 2)] : 0;
+  const pause = Math.max(60000, usualStep * 5);
+  let d = "", pen = false, lastT = null;
   for (const p of pts) {
     if (p.v === null || p.v === undefined) { pen = false; continue; }
-    d += (pen ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p.v).toFixed(1); pen = true;
+    if (lastT !== null && p.t - lastT > pause) pen = false;
+    d += (pen ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p.v).toFixed(1); pen = true; lastT = p.t;
   }
   el("path", { d, class: "line" }, svg);
 

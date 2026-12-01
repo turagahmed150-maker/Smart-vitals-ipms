@@ -22,7 +22,7 @@ Needs Python 3.14 (tested on Windows 11 with PowerShell). From the project folde
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                       # expect: 59 passed
+pytest                       # expect: 60 passed
 ```
 
 ## Start the demo

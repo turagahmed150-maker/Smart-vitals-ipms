@@ -26,9 +26,9 @@ flowchart LR
         W <--> B
     end
 
-    Q -- "HTTPS POST /readings<br/>X-Device-Key" --> A
+    Q -- "HTTP POST /readings<br/>X-Device-Key<br/>(HTTPS in production)" --> A
     Q -. "GET /devices" .-> A
-    W -- "HTTPS /patients, /alerts, /thresholds<br/>Bearer token of the logged-in user" --> A
+    W -- "HTTP /patients, /alerts, /thresholds<br/>Bearer token of the logged-in user<br/>(HTTPS in production)" --> A
 ```
 
 ## What runs where
