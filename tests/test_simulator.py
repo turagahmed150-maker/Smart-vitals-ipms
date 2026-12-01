@@ -37,6 +37,18 @@ def test_store_and_forward_when_api_stays_down():
     assert sender.flush_outbox()[0][0] == "ok" and sender.outbox == []
 
 
+def test_while_offline_new_readings_queue_in_order_without_waiting():
+    client, calls = flaky_api(failures=1000)
+    waits = []
+    sender = Sender("http://api", "k", tries=3, client=client, sleep=waits.append)
+    for i in range(5):
+        assert sender.send({"reading_id": f"r{i}"})[0] == "queued"
+    assert len(waits) == 2                                    # only the first reading went through retries
+    assert sender.flush_outbox() == [] and len(sender.outbox) == 5   # still down: nothing lost
+    calls["n"] = 10_000                                       # back online (past the 1000 failures)
+    assert [o for o, _ in sender.flush_outbox()] == ["ok"] * 5 and sender.outbox == []
+
+
 def test_bad_request_is_not_retried():
     calls = {"n": 0}
 

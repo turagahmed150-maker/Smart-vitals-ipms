@@ -27,3 +27,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - The dashboard (`python -m dashboard`, then http://127.0.0.1:8080) is a separate small web server: after login it shows the clinician's own patients sorted by risk, one trend chart per vital sign with the alert limits drawn as dashed red lines, an alert inbox, and a table view of the readings (R8).
 - Access control lives in the API, so it cannot be skipped: passwords are stored only as salted PBKDF2 hashes, each request needs a login token, a clinician gets "403 Forbidden" for any patient not assigned to them, a patient can only open their own record, 5 wrong passwords lock the account for 15 minutes, and every view is written to an audit log (R5).
 - A clinician can change a patient's alert limits on the dashboard; from then on a reading past a limit raises a Critical alert even if the model said Normal, and a limit still fires when most other sensors dropped out, so a measured danger is never missed (R10, R9).
+
+## Phase 4: the edge/cloud split (simulator/edge.py, docs/architecture.md)
+
+- Before a reading leaves the patient's home, a quick "edge check" removes values that are physically impossible (like SpO2 150 %) and labels missing vitals, so a sensor glitch never reaches the model; the model, thresholds, alerts and the database stay in the cloud API (R11).
+- The cloud API checks the same limits again and never trusts the edge blindly; `python -m simulator --no-edge` shows the API rejecting the glitches on its own, and a test checks the edge and cloud limits stay identical.
+- If the API goes offline, the first reading retries with backoff and every later one waits in the outbox in order; a live test stopped the API for 8 seconds mid-run and all 240 readings still arrived; `docs/architecture.md` has the diagram, and `start-demo.ps1` opens all three services in their own windows.

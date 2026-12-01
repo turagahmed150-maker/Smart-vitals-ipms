@@ -43,6 +43,11 @@ class Sender:
 
     def send(self, reading: dict) -> tuple[str, dict]:
         """Returns ("ok" | "duplicate" | "rejected" | "queued", details)."""
+        if self.outbox:
+            # The API was unreachable a moment ago. Queue behind the older readings instead of waiting
+            # through another full set of retries: this keeps readings in order and the gateway responsive.
+            self.outbox.append(reading)
+            return "queued", {}
         response = self.request("POST", "/readings", json=reading)
         if response is None:
             self.outbox.append(reading)            # store and forward: try again next round
@@ -53,6 +58,12 @@ class Sender:
         return "rejected", {"status_code": response.status_code, "detail": response.text[:200]}
 
     def flush_outbox(self) -> list[tuple[str, dict]]:
-        """Re-send readings that failed earlier (oldest first)."""
-        waiting, self.outbox = self.outbox, []
-        return [self.send(r) for r in waiting]
+        """Re-send readings that failed earlier, oldest first. Stops at the first one that still fails."""
+        waiting, self.outbox, results = self.outbox, [], []
+        for i, reading in enumerate(waiting):
+            outcome, body = self.send(reading)
+            if outcome == "queued":                    # still offline: keep the rest, in order, for next time
+                self.outbox.extend(waiting[i + 1:])
+                break
+            results.append((outcome, body))
+        return results

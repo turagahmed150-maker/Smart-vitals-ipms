@@ -14,6 +14,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .edge import edge_check
 from .sender import Sender
 from .sensors import FAULT_RATES, PatientSensors, add_faults
 
@@ -31,7 +32,7 @@ def device_key() -> str:
 
 
 def run(sender: Sender, rounds: int, interval: float, seed: int, faults: bool, decline: str | None,
-        log=print, sleep=time.sleep) -> Counter:
+        log=print, sleep=time.sleep, edge: bool = True) -> Counter:
     rng = random.Random(seed)
     response = sender.request("GET", "/devices")
     if response is None or response.status_code != 200:
@@ -66,6 +67,9 @@ def run(sender: Sender, rounds: int, interval: float, seed: int, faults: bool, d
                     reading["measured_at"] = (when - LATE_DELAY).isoformat(timespec="seconds")
                 else:
                     problems.remove("late")
+            if edge:                                            # R11: quick check on the edge before sending
+                reading, flags = edge_check(reading, s.diabetic)
+                totals.update("edge:" + f.split(":")[0] for f in flags)
             outcome, body = sender.send(reading)
             record(outcome, body)
             totals.update(f"fault:{p}" for p in problems)
@@ -89,14 +93,19 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--no-faults", action="store_true", help="turn off dropouts, glitches, duplicates and late readings")
     p.add_argument("--decline", default="P011", help="patient who slowly deteriorates ('' for none)")
+    p.add_argument("--no-edge", action="store_true",
+                   help="switch the edge check off, to show that the cloud API still rejects impossible values")
     args = p.parse_args(argv)
     sender = Sender(args.api, device_key())
-    t = run(sender, args.rounds, args.interval, args.seed, not args.no_faults, args.decline or None)
+    t = run(sender, args.rounds, args.interval, args.seed, not args.no_faults, args.decline or None,
+            edge=not args.no_edge)
     print(f"\nSent {t['ok']} readings: Normal {t['Normal']}, Warning {t['Warning']}, Critical {t['Critical']}, "
           f"Incomplete {t['Incomplete']}")
     print(f"Duplicates ignored by the API: {t['duplicate']} | rejected: {t['rejected']} | "
           f"network retries: {sender.retries} | still waiting in outbox: {len(sender.outbox)}")
     print("Faults injected: " + ", ".join(f"{k[6:]} {v}" for k, v in sorted(t.items()) if k.startswith("fault:")))
+    print(f"Edge check: removed {t['edge:impossible']} impossible values, flagged {t['edge:missing']} missing vitals"
+          if not args.no_edge else "Edge check: OFF")
     return 0
 
 
