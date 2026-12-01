@@ -33,3 +33,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 - Before a reading leaves the patient's home, a quick "edge check" removes values that are physically impossible (like SpO2 150 %) and labels missing vitals, so a sensor glitch never reaches the model; the model, thresholds, alerts and the database stay in the cloud API (R11).
 - The cloud API checks the same limits again and never trusts the edge blindly; `python -m simulator --no-edge` shows the API rejecting the glitches on its own, and a test checks the edge and cloud limits stay identical.
 - If the API goes offline, the first reading retries with backoff and every later one waits in the outbox in order; a live test stopped the API for 8 seconds mid-run and all 240 readings still arrived; `docs/architecture.md` has the diagram, and `start-demo.ps1` opens all three services in their own windows.
+
+## Phase 5: comparing a second model type (notebooks/02_second_model.ipynb)
+
+- Notebook 02 trains a second model type, gradient boosting (trees built one after another, each correcting the previous one), and tests it against the random forest and the baseline on exactly the same 12 unseen patients as notebook 01.
+- It reports accuracy, precision, recall, F1 and a confusion matrix for each model, plus the count of missed Critical readings and false Critical alarms, and saves the table to `docs/results/model_comparison.md` and the matrices to `docs/results/confusion_matrices.png`.
+- Because one split of 12 patients can be lucky, it also runs 5-fold cross-validation by patient (each patient is tested once) to show how much the scores move, and measures how long each model takes per reading and how big its file is, which matters for an edge-or-cloud decision; the conclusions are mine to write in the notebook's "Your answer" box.

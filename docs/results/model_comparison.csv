@@ -1,0 +1,10 @@
+,baseline,random forest,gradient boosting
+accuracy,0.758,0.933,0.928
+balanced accuracy,0.333,0.847,0.782
+precision (macro),0.253,0.834,0.82
+recall (macro),0.333,0.847,0.782
+F1 (macro),0.288,0.837,0.799
+recall: Critical,0.0,0.814,0.78
+precision: Critical,0.0,0.923,0.902
+missed Critical (count),59.0,11.0,13.0
+false Critical alarms (count),0.0,4.0,5.0
