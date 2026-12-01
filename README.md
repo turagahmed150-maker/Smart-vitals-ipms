@@ -2,7 +2,7 @@
 
 > A prototype that streams simulated patient vital signs, classifies each reading as Normal, Warning or Critical, alerts the assigned clinician, and shows trends on a clinician dashboard.
 
-**Student:** your name · **Module:** CMS22301 Intelligent Systems and Emerging Technologies · Ravensbourne University London
+**Student:** Md Toriqul Islam (ID 98168824) · **Module:** CMS22301 Intelligent Systems and Emerging Technologies · Ravensbourne University London
 
 **Synthetic data only.** Every patient, clinician and reading in this project is invented. No real patient data is used.
 

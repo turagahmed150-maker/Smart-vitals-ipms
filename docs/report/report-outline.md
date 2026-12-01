@@ -1,5 +1,7 @@
 # Report outline (Output 5)
 
+**Student:** Md Toriqul Islam · **Student ID:** 98168824 · **Module:** CMS22301 Intelligent Systems and Emerging Technologies
+
 Start this now and add to it every week: each ADR, result and reflection has a place here. The headings follow the assessment brief; the brief's learning outcome for each part is in brackets. Use **Harvard referencing** throughout (`references.md`).
 
 1. **Introduction:** MedLink's problem, the aim of your IPMS, and its scope.
