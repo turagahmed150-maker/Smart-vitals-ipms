@@ -9,3 +9,9 @@ These blanks were filled by Claude Code (see `docs/ai-use-log.md`). One plain se
 | 6b (blank 1) | `n_estimators=200` | Tells the random forest to grow 200 decision trees that each vote on the answer; more trees give steadier answers but take longer. |
 | 6b (blank 2) | `make_pipeline(SimpleImputer(strategy="median"), learner)` | Puts the forest last in the pipeline, so every reading first has its gaps (sensor dropouts) filled with the median and then goes to the forest. |
 | 8b | `joblib.dump(model, path)` | Saves the trained model to `models/first_model.joblib` so the Week 8 API can load it and classify readings without retraining. |
+
+## Phase 1: the API (app/)
+
+- The API is a FastAPI web service (`python -m app`). It receives each sensor reading, checks it, runs my saved random forest on it, and stores the result in an SQLite database in `data/private/` so every patient has a history of readings and alerts (R3, R6).
+- When the model says Critical, the API saves an alert addressed to that patient's clinician, with the patient ID, a copy of the vitals and two timestamps: when it was measured and when it arrived (R4).
+- Bad data is handled on purpose: impossible values are rejected, a repeated reading ID is ignored so a network retry cannot cause a second alert, a reading with fewer than 3 of 5 vitals is stored as "Incomplete" instead of guessing, and a late reading is still classified but flagged as late (R9).
